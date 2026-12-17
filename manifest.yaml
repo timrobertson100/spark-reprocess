@@ -49,7 +49,7 @@ spec:
     - "--geocode-partitions"
     - "200"
     - "--taxonomy-partitions"
-    - "200"
+    - "24"
     # Source columns copied to the output besides the id (gbifid), e.g.:
     #- "--keep-columns"
     #- "datasetkey,basisofrecord,eventdate"
@@ -114,13 +114,15 @@ spec:
     "spark.executor.memoryOverheadFactor": "0.25"
 
     "spark.executor.instances": "6"
-    # CPU: a geocode lookup costs about as much CPU in Spark as in geocode-ws (~0.6 ms each, measured
-    # in spark-geocode), so they get equal shares; matching-ws is the bottleneck of the taxonomy lookup
-    # while Spark's part is small (spark-taxonomy), so it gets the most.
-    # Pod CPU requests: Spark 4 + geocode-ws 4 + matching-ws 8 = 16. Spark may burst to 8 (its limit)
+    # CPU: geocode-ws gets the most, because the geocode lookup has by far the most keys (test, first
+    # run: 141.6M coordinates against 4.7M classifications) and geocode-ws is CPU-bound at ~1.5k
+    # lookups/s per core. matching-ws does ~80-100 lookups/s per core.
+    # Pod CPU requests: Spark 4 + geocode-ws 8 + matching-ws 4 = 16. Spark may burst to 8 (its limit)
     # when the sidecars are idle, as in the join, which uses no sidecar.
-    # spark.executor.cores is the number of concurrent tasks; while both lookups run, FAIR gives each
-    # about half, and each task makes one request at a time.
+    # spark.executor.cores is the number of concurrent tasks, and each task makes one request at a
+    # time. FAIR only shares slots as tasks finish, so --taxonomy-partitions is kept small: it caps the
+    # taxonomy tasks (about 6 per executor) and leaves the other slots to geocode. With 200 partitions
+    # the taxonomy lookup took every slot and left geocode-ws idle.
     # Memory: the spark container's limit is spark.executor.memory + spark.executor.memoryOverhead
     # (8G + 4g = 12Gi); the sidecars have their own 20Gi and 8Gi. Off-heap (Netty, Parquet) needs the
     # explicit overhead: spark-geocode was OOMKilled with the default 25%.
@@ -268,10 +270,10 @@ spec:
                 value: "-XX:MaxRAMPercentage=80 -XX:+ExitOnOutOfMemoryError"
             resources:
               requests:
-                cpu: "4"
+                cpu: "8"
                 memory: 20Gi
               limits:
-                cpu: "4"
+                cpu: "8"
                 memory: 20Gi
             volumeMounts:
               - name: geocode-layers
@@ -299,10 +301,10 @@ spec:
             resources:
               # The image runs with -Xmx4g (ZGC) and memory-maps a ~1.9 GB index
               requests:
-                cpu: "8"
+                cpu: "4"
                 memory: 8Gi
               limits:
-                cpu: "8"
+                cpu: "4"
                 memory: 8Gi
         volumes:
           # Shapefiles from database/export-shapefiles.sh in gbif/geocode, read-only over NFS.

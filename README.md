@@ -107,12 +107,14 @@ which the image passes to Spring Boot as `--server.port`. The details of each si
 ### Sizing
 
 - **Concurrent lookups:** the two lookups run as two Spark jobs at the same time, in separate FAIR scheduler pools
-  (`spark.scheduler.mode=FAIR`), so both sidecars are busy at once. While both run, each gets about half of
-  `spark.executor.cores` (task slots). Each task makes one request at a time. When one lookup finishes, the other
-  gets all the slots.
-- **CPU:** a geocode lookup costs about as much CPU in Spark as in geocode-ws (~0.6 ms each), so they get equal
-  requests. matching-ws is the bottleneck of the taxonomy lookup, so it gets the most. Pod requests: test 4 + 4 + 8
-  = 16, prod 8 + 8 + 16 = 32. Spark's CPU limit is twice its request, so it can burst when the sidecars are idle,
+  (`spark.scheduler.mode=FAIR`), so both sidecars are busy at once. Each task makes one request at a time, so the
+  number of a lookup's tasks on an executor is the load on its sidecar. FAIR only shares task slots as tasks
+  finish, so `--taxonomy-partitions` is kept small (test 24, prod 144). That caps the taxonomy tasks and leaves the
+  other slots to geocode. With 200 partitions on test, the taxonomy lookup took every slot and left geocode-ws
+  idle. When one lookup finishes, the other gets all the slots.
+- **CPU:** the geocode lookup has by far the most keys (test, first run: 141.6M coordinates against 4.7M
+  classifications). geocode-ws is CPU-bound at ~1.5k lookups/s per core, so it gets the most. Pod requests
+  (Spark + geocode-ws + matching-ws): test 4 + 8 + 4 = 16, prod 8 + 16 + 8 = 32. Spark's CPU limit is twice its request, so it can burst when the sidecars are idle,
   as they are during the join.
 - **Memory:** the Spark container's limit is `spark.executor.memory` + `spark.executor.memoryOverhead` (test
   8G + 4g, prod 16G + 10g). The overhead is explicit: spark-geocode was OOMKilled with the default 25%, and in
