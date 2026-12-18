@@ -39,11 +39,11 @@ spec:
     # Lookup tables: persistent caches shared with spark-geocode and spark-taxonomy (same schemas and
     # keys). Values already looked up with these versions are not looked up again.
     - "--geocode-table"
-    - "iceberg.tim.geocode"
+    - "iceberg.tim.geocode2"
     - "--geocoder-version"
     - "geocode-2.0.7-x"
     - "--taxonomy-table"
-    - "iceberg.tim.taxonomy_match"
+    - "iceberg.tim.taxonomy_match2"
     - "--matcher-version"
     - "xcol-316691-20261127"
     - "--geocode-partitions"
@@ -293,9 +293,10 @@ spec:
               # Port 8080 is geocode-ws's. The image passes --server.port=$SERVER_PORT to Spring Boot.
               - name: SERVER_PORT
                 value: "8090"
-              # Stop the per-request INFO log line. EXTRA_RUN_ARGS is appended to the java command.
+              # Stop the per-request INFO log lines (MatchController, and MatchingService for every match, which
+              # costs CPU in a sidecar that runs at its limit). EXTRA_RUN_ARGS is appended to the java command.
               - name: EXTRA_RUN_ARGS
-                value: "--logging.level.life.catalogue.matching.controller.MatchController=WARN"
+                value: "--logging.level.life.catalogue.matching=WARN"
             resources:
               # The image runs with -Xmx4g (ZGC) and memory-maps a ~1.9 GB index
               requests:

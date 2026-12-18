@@ -295,9 +295,10 @@ spec:
               # Port 8080 is geocode-ws's. The image passes --server.port=$SERVER_PORT to Spring Boot.
               - name: SERVER_PORT
                 value: "8090"
-              # Stop the per-request INFO log line. EXTRA_RUN_ARGS is appended to the java command.
+              # Stop the per-request INFO log lines (MatchController, and MatchingService for every match, which
+              # costs CPU in a sidecar that runs at its limit). EXTRA_RUN_ARGS is appended to the java command.
               - name: EXTRA_RUN_ARGS
-                value: "--logging.level.life.catalogue.matching.controller.MatchController=WARN"
+                value: "--logging.level.life.catalogue.matching=WARN"
             resources:
               # The image runs with -Xmx4g (ZGC) and memory-maps a ~1.9 GB index
               requests:
